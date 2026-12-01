@@ -70,4 +70,65 @@ function permisosEfectivos(rol, personalizados) {
   return [...new Set([...fijos, ...personalizados.filter((p) => validos.includes(p))])];
 }
 
-export { TODOS, POR_ROL, asignablesPara, permisosEfectivos };
+
+/**
+ * Etiquetas para mostrar los permisos en pantalla.
+ *
+ * Son las mismas que la web tiene en shared/auth/roles.js. Están repetidas a
+ * propósito: la API no puede importar del frontend, y la pantalla de Roles
+ * necesita que el catálogo llegue ya con nombre y módulo. Si se cambia una
+ * etiqueta aquí, conviene cambiarla también allá.
+ */
+const MODULOS = {
+  dashboard: "Dashboard",
+  catalog: "Catálogo",
+  products: "Productos",
+  categories: "Categorías",
+  sales: "Ventas",
+  orders: "Pedidos",
+  payments: "Pagos",
+  purchases: "Compras",
+  customers: "Clientes",
+  suppliers: "Proveedores",
+  users: "Usuarios",
+  roles: "Roles",
+  data: "Exportar datos",
+  profile: "Mi perfil"
+};
+
+const ACCIONES_PERMISO = {
+  view: "ver",
+  create: "crear",
+  edit: "editar",
+  delete: "eliminar",
+  toggle: "activar/desactivar",
+  own: "solo lo suyo",
+  status: "cambiar estado",
+  convert: "convertir en venta",
+  cancel: "cancelar/anular",
+  statement: "estado de cuenta",
+  export: "Excel y PDF"
+};
+
+/**
+ * El catálogo completo con la forma que espera la pantalla de Roles:
+ * { id, name, module }. El id es la clave real del permiso, que es contra lo
+ * que se comparan los permisos de cada rol.
+ */
+function catalogo() {
+  return TODOS.map((clave) => {
+    const [modulo, accion] = clave.split(".");
+    const etiquetaModulo = MODULOS[modulo] ?? modulo;
+    const etiquetaAccion = ACCIONES_PERMISO[accion] ?? accion;
+    return { id: clave, name: `${etiquetaModulo}: ${etiquetaAccion}`, module: etiquetaModulo, action: etiquetaAccion };
+  });
+}
+
+/** Los roles que existen. Son fijos: los limita el CHECK de usuarios.rol. */
+const ROLES_DEL_SISTEMA = [
+  { id: 1, name: "Administrador", description: "Acceso completo a todas las funcionalidades del sistema." },
+  { id: 2, name: "Vendedor", description: "Ventas, pedidos, abonos y gestión de clientes." },
+  { id: 3, name: "Cliente", description: "Cuenta de cliente: catálogo, sus pedidos y sus pagos." }
+];
+
+export { TODOS, POR_ROL, MODULOS, ACCIONES_PERMISO, ROLES_DEL_SISTEMA, catalogo, asignablesPara, permisosEfectivos };

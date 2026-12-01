@@ -4,7 +4,7 @@ import { ErrorHttp, asyncHandler } from "../middlewares/errores.js";
 import { ROLES } from "../middlewares/auth.js";
 import { paginacion, respuestaListado } from "../utils/consulta.js";
 import { correos } from "../services/correo.service.js";
-import { TODOS, asignablesPara, permisosEfectivos } from "../config/permisos.js";
+import { TODOS, ROLES_DEL_SISTEMA, asignablesPara, permisosEfectivos } from "../config/permisos.js";
 
 /**
  * Gestión de usuarios de la app (solo Administrador).
@@ -259,4 +259,15 @@ const rechazar = asyncHandler(async (req, res) => {
   res.json({ ok: true, mensaje: `Solicitud de ${usuario.nombre} rechazada.`, datos: await obtener(usuario.id_usuario) });
 });
 
-export default { listar, crear, actualizar, restablecerPassword, aprobar, rechazar };
+/**
+ * GET /api/usuarios/roles — los roles que se le pueden poner a una cuenta.
+ *
+ * El formulario de Usuarios necesita llenar el desplegable de rol. Son los
+ * tres de siempre, pero se sirven desde la API para que el día que cambien
+ * no haya que tocar también la web.
+ */
+const roles = asyncHandler(async (_req, res) => {
+  res.json({ ok: true, datos: ROLES_DEL_SISTEMA });
+});
+
+export default { listar, crear, actualizar, restablecerPassword, aprobar, rechazar, roles };

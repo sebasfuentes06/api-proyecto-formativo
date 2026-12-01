@@ -13,6 +13,7 @@ import pagos from "./pagos.routes.js";
 import usuarios from "./usuarios.routes.js";
 import compras from "./compras.routes.js";
 import metodosPago from "./metodos-pago.routes.js";
+import roles from "./roles.routes.js";
 import { requiereSesion, permitir, exigirPermiso, permisoSiHaySesion } from "../middlewares/auth.js";
 import { verificarToken } from "../middlewares/auth.js";
 import { ErrorHttp } from "../middlewares/errores.js";
@@ -60,6 +61,7 @@ router.get("/", (_req, res) => {
       pagos: "/api/pagos",
       carteraPendiente: "/api/pagos/pendientes",
       metodosDePago: "/api/metodos-pago",
+      roles: "/api/roles (solo consulta)",
       dashboard: "/api/dashboard/resumen",
       estadoDeCuenta: "/api/clientes/:id/estado-cuenta",
       historialDeCompras: "/api/clientes/:id/historial",
@@ -125,6 +127,7 @@ router.get("/dashboard/resumen", requiereSesion, permitir("Administrador", "Vend
 router.use("/usuarios", requiereSesion, permitir("Administrador", "Vendedor"), usuarios);
 router.use("/compras", requiereSesion, permitir("Administrador", "Vendedor"), compras);
 router.use("/metodos-pago", requiereSesion, metodosPago);
+router.use("/roles", requiereSesion, roles);
 
 // Lo llama Wompi: no lleva sesión, lleva firma (se verifica adentro).
 router.post("/webhooks/wompi", pagosControlador.wompiWebhook);
