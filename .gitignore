@@ -19,3 +19,7 @@ Thumbs.db
 
 # Vercel
 .vercel/
+
+# La aplicación de escritorio de Claude deja aquí copia de cada archivo que
+# llega al chat. No son parte del proyecto.
+Claude outputs/

@@ -17,7 +17,8 @@
     "db:usuarios-demo": "node scripts/usuarios-demo.js",
     "db:imagenes": "node scripts/imagenes-catalogo.js",
     "test:movil": "node scripts/probar-movil.js",
-    "test:api": "node scripts/probar-api.js"
+    "test:api": "node scripts/probar-api.js",
+    "clave": "node scripts/clave.js"
   },
   "keywords": [
     "api",
