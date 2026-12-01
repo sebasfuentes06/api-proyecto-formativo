@@ -18,7 +18,8 @@
     "db:imagenes": "node scripts/imagenes-catalogo.js",
     "test:movil": "node scripts/probar-movil.js",
     "test:api": "node scripts/probar-api.js",
-    "clave": "node scripts/clave.js"
+    "clave": "node scripts/clave.js",
+    "test:metodos-pago": "node scripts/probar-metodos-pago.js"
   },
   "keywords": [
     "api",

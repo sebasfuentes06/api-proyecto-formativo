@@ -1,5 +1,6 @@
 import { ErrorHttp } from "../middlewares/errores.js";
 import { leerImagenBase64 } from "../utils/imagen.js";
+import { asegurarMetodoActivo } from "./metodos-pago.service.js";
 
 /**
  * Reglas de negocio compartidas por Ventas, Pedidos y Pagos.
@@ -168,6 +169,7 @@ async function registrarVenta(db, datos) {
 
   // Si no mandan el método de la venta pero sí un pago inicial, se toma ese.
   const metodoPago = validarMetodoVenta(datos.metodo_pago ?? datos.pago_inicial?.metodo);
+  await asegurarMetodoActivo(db, metodoPago, "metodo_pago");
 
   const items = await revisarProductos(db, normalizarItems(datos.items), { bloquear: true });
 
@@ -202,6 +204,7 @@ async function registrarVenta(db, datos) {
   // El pago inicial usa por defecto el método de la venta.
   const inicial = datos.pago_inicial && { ...datos.pago_inicial, metodo: datos.pago_inicial.metodo ?? metodoPago };
   if (inicial && Number(inicial.monto) > 0) {
+    await asegurarMetodoActivo(db, inicial.metodo);
     const monto = validarPago(inicial, { maximo: total });
     pago = await insertarPago(db, { ...inicial, monto, id_venta: venta.id_venta, id_usuario: datos.id_usuario });
     if (inicial.comprobante) {

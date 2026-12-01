@@ -1,5 +1,6 @@
 import { query, transaccion } from "../db/pool.js";
 import { ErrorHttp, asyncHandler } from "../middlewares/errores.js";
+import { asegurarMetodoActivo } from "../services/metodos-pago.service.js";
 import { paginacion, respuestaListado } from "../utils/consulta.js";
 import { redondear } from "../services/ventas.service.js";
 
@@ -102,13 +103,20 @@ const obtener = asyncHandler(async (req, res) => {
   res.json({ ok: true, datos: compra });
 });
 
-function validarPagoCompra(body, maximo) {
+/**
+ * Comprueba el abono y, si el método está desactivado, corta.
+ *
+ * Es async porque la segunda comprobación va a la base. Las dos llamadas ya
+ * estaban dentro de una transacción, así que recibe esa misma conexión.
+ */
+async function validarPagoCompra(db, body, maximo) {
   const monto = redondear(body?.monto);
   if (!(monto > 0)) throw new ErrorHttp(400, "Escribe el monto del abono.", { monto: "Debe ser mayor a cero." });
   if (monto > maximo + 0.001) {
     throw new ErrorHttp(400, `El abono supera el saldo ($${maximo.toLocaleString("es-CO")}).`, { monto: "Mayor que el saldo." });
   }
   if (!METODOS.includes(body?.metodo)) throw new ErrorHttp(400, "Método de pago no válido.", { metodo: `Usa uno de: ${METODOS.join(", ")}.` });
+  await asegurarMetodoActivo(db, body.metodo);
   return { monto, metodo: body.metodo, referencia: String(body.referencia ?? "").trim().slice(0, 100) || null };
 }
 
@@ -192,7 +200,7 @@ const crear = asyncHandler(async (req, res) => {
       await db.query("UPDATE productos SET stock = stock + $2 WHERE id_producto = $1", [l.id_producto, l.cantidad]);
     }
     if (b.pago_inicial && Number(b.pago_inicial.monto) > 0) {
-      const pago = validarPagoCompra(b.pago_inicial, total);
+      const pago = await validarPagoCompra(db, b.pago_inicial, total);
       await db.query(
         "INSERT INTO pagos_compra (id_compra, monto, metodo, referencia, id_usuario) VALUES ($1, $2, $3, $4, $5)",
         [idCompra, pago.monto, pago.metodo, pago.referencia, req.usuario?.id ?? null]
@@ -214,7 +222,7 @@ const registrarPago = asyncHandler(async (req, res) => {
     const { rows: s } = await db.query("SELECT saldo FROM v_compras_saldo WHERE id_compra = $1", [req.idNumerico]);
     const saldo = Number(s[0].saldo);
     if (saldo <= 0) throw new ErrorHttp(409, `La compra ${rows[0].folio} ya está pagada.`);
-    const pago = validarPagoCompra(req.body, saldo);
+    const pago = await validarPagoCompra(db, req.body, saldo);
     await db.query(
       "INSERT INTO pagos_compra (id_compra, monto, metodo, referencia, id_usuario) VALUES ($1, $2, $3, $4, $5)",
       [req.idNumerico, pago.monto, pago.metodo, pago.referencia, req.usuario?.id ?? null]

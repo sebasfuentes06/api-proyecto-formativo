@@ -2,6 +2,7 @@ import modelo from "../models/pedidos.model.js";
 import ventas from "../models/ventas.model.js";
 import { transaccion } from "../db/pool.js";
 import { ErrorHttp, asyncHandler } from "../middlewares/errores.js";
+import { asegurarMetodoActivo } from "../services/metodos-pago.service.js";
 import { respuestaListado } from "../utils/consulta.js";
 import { esCliente } from "../middlewares/auth.js";
 import {
@@ -70,17 +71,24 @@ async function guardarDetalle(db, idPedido, items) {
  * físico; es obligatorio para él. El equipo puede dejarlo para después.
  */
 const METODOS_CLIENTE = ["wompi", "transferencia", "efectivo"];
-function validarMetodoPedido(req, metodo, { obligatorio }) {
-  if (esCliente(req)) {
-    if ((metodo === undefined || metodo === null || metodo === "") && !obligatorio) return null;
-    if (!METODOS_CLIENTE.includes(metodo)) {
-      throw new ErrorHttp(400, "Elige cómo vas a pagar: Wompi, transferencia o efectivo en el punto físico.", {
-        metodo_pago: METODOS_CLIENTE.join(", ")
-      });
-    }
-    return metodo;
-  }
-  return validarMetodoVenta(metodo, { obligatorio: false });
+async function validarMetodoPedido(req, metodo, { obligatorio }) {
+  const elegido = esCliente(req)
+    ? (() => {
+        if ((metodo === undefined || metodo === null || metodo === "") && !obligatorio) return null;
+        if (!METODOS_CLIENTE.includes(metodo)) {
+          throw new ErrorHttp(400, "Elige cómo vas a pagar: Wompi, transferencia o efectivo en el punto físico.", {
+            metodo_pago: METODOS_CLIENTE.join(", ")
+          });
+        }
+        return metodo;
+      })()
+    : validarMetodoVenta(metodo, { obligatorio: false });
+
+  // Aquí todavía no hay transacción abierta —el pedido se arma después—, así
+  // que esta comprobación sale por el pool. Es una lectura suelta y no pasa
+  // nada: lo que no se puede es ofrecerle al cliente un método apagado.
+  await asegurarMetodoActivo(null, elegido, "metodo_pago");
+  return elegido;
 }
 
 function validarCanal(canal) {
@@ -135,7 +143,7 @@ const crear = asyncHandler(async (req, res) => {
     ? { ...req.body, id_cliente: req.usuario.idCliente, canal: "app", items: sinPrecio(req.body.items) }
     : req.body;
   validarCanal(cuerpo.canal);
-  const metodoPago = validarMetodoPedido(req, cuerpo.metodo_pago, { obligatorio: true });
+  const metodoPago = await validarMetodoPedido(req, cuerpo.metodo_pago, { obligatorio: true });
   if (esCliente(req) && metodoPago === "transferencia" && !cuerpo.comprobante) throw faltaComprobante();
   const id = await transaccion(async (db) => {
     const cliente = await clienteActivo(db, cuerpo.id_cliente);
@@ -169,7 +177,7 @@ const actualizar = asyncHandler(async (req, res) => {
     ? { ...req.body, id_cliente: undefined, canal: undefined, items: sinPrecio(req.body.items) }
     : req.body;
   validarCanal(cuerpo.canal);
-  const metodoPago = validarMetodoPedido(req, cuerpo.metodo_pago, { obligatorio: false });
+  const metodoPago = await validarMetodoPedido(req, cuerpo.metodo_pago, { obligatorio: false });
   await transaccion(async (db) => {
     const pedido = await pedidoPendiente(db, req.idNumerico, req);
     if (cuerpo.comprobante) await guardarComprobantePedido(db, pedido.id_pedido, cuerpo.comprobante);

@@ -2,6 +2,7 @@ import { query, transaccion } from "../db/pool.js";
 import { ErrorHttp, asyncHandler } from "../middlewares/errores.js";
 import { paginacion, respuestaListado } from "../utils/consulta.js";
 import { validarPago, insertarPago, saldoVenta, METODOS_REPORTE, redondear } from "../services/ventas.service.js";
+import { asegurarMetodoActivo } from "../services/metodos-pago.service.js";
 import * as wompi from "../services/wompi.service.js";
 import { esCliente } from "../middlewares/auth.js";
 import { correos } from "../services/correo.service.js";
@@ -109,6 +110,10 @@ const registrar = asyncHandler(async (req, res) => {
     if (reporte && maximo <= 0) {
       throw new ErrorHttp(409, "Ya reportaste pagos por todo el saldo. Espera a que la administradora los revise.");
     }
+    // Dentro de la transacción: si un administrador desactiva el método
+    // justo ahora, o lo lee esta consulta o lo lee la siguiente, pero nunca
+    // a medias.
+    await asegurarMetodoActivo(db, req.body.metodo);
     const monto = validarPago(req.body, { maximo });
     const pago = await insertarPago(db, {
       ...req.body,
