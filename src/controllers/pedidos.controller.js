@@ -2,7 +2,7 @@ import modelo from "../models/pedidos.model.js";
 import ventas from "../models/ventas.model.js";
 import { transaccion } from "../db/pool.js";
 import { ErrorHttp, asyncHandler } from "../middlewares/errores.js";
-import { asegurarMetodoActivo } from "../services/metodos-pago.service.js";
+import { asegurarMetodoUsable } from "../services/metodos-pago.service.js";
 import { respuestaListado } from "../utils/consulta.js";
 import { esCliente } from "../middlewares/auth.js";
 import {
@@ -87,7 +87,7 @@ async function validarMetodoPedido(req, metodo, { obligatorio }) {
   // Aquí todavía no hay transacción abierta —el pedido se arma después—, así
   // que esta comprobación sale por el pool. Es una lectura suelta y no pasa
   // nada: lo que no se puede es ofrecerle al cliente un método apagado.
-  await asegurarMetodoActivo(null, elegido, "metodo_pago");
+  await asegurarMetodoUsable(null, elegido, "metodo_pago");
   return elegido;
 }
 

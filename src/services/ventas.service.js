@@ -1,6 +1,6 @@
 import { ErrorHttp } from "../middlewares/errores.js";
 import { leerImagenBase64 } from "../utils/imagen.js";
-import { asegurarMetodoActivo } from "./metodos-pago.service.js";
+import { asegurarMetodoUsable } from "./metodos-pago.service.js";
 
 /**
  * Reglas de negocio compartidas por Ventas, Pedidos y Pagos.
@@ -10,24 +10,23 @@ import { asegurarMetodoActivo } from "./metodos-pago.service.js";
  * venta directa y para convertir un pedido en venta, sin copiar código.
  */
 
-const METODOS_PAGO = ["efectivo", "transferencia", "nequi", "daviplata", "tarjeta"];
 const CANALES = ["whatsapp", "punto_fisico", "app"];
-// Cómo se va a pagar una venta o un pedido. Wompi no es un método para
-// registrar a mano (entra solo cuando Wompi confirma), pero sí se puede
-// escoger como forma de pago.
-const METODOS_VENTA = [...METODOS_PAGO, "wompi"];
 // Lo que puede reportar un Cliente desde la app (pagos que no se ven en caja).
+// Esta sí sigue siendo una lista cerrada, y no es un olvido: cada método de
+// cliente tiene su propio flujo en la app. Lo que dejó de ser fijo es la
+// lista de métodos con los que el EQUIPO registra pagos; esa vive en la
+// tabla metodo_pago y la comprueba asegurarMetodoUsable().
 const METODOS_REPORTE = ["transferencia", "nequi", "daviplata"];
 
 /** Método de pago de una venta o pedido: obligatorio y de la lista. */
 function validarMetodoVenta(metodo, { obligatorio = true } = {}) {
   if (metodo === undefined || metodo === null || metodo === "") {
     if (!obligatorio) return null;
-    throw new ErrorHttp(400, "Elige el método de pago.", { metodo_pago: `Usa uno de: ${METODOS_VENTA.join(", ")}.` });
+    throw new ErrorHttp(400, "Elige el método de pago.", { metodo_pago: "Obligatorio." });
   }
-  if (!METODOS_VENTA.includes(metodo)) {
-    throw new ErrorHttp(400, "Método de pago no válido.", { metodo_pago: `Usa uno de: ${METODOS_VENTA.join(", ")}.` });
-  }
+  // Qué códigos son válidos ya no se decide aquí: lo dice el catálogo, y lo
+  // comprueba asegurarMetodoUsable() justo después de esta función. Tener la
+  // lista en los dos lados era lo que impedía agregar un método nuevo.
   return metodo;
 }
 
@@ -133,9 +132,6 @@ async function revisarProductos(db, items, { bloquear = false, exigirStock = tru
 function validarPago({ monto, metodo }, { maximo }) {
   const valor = redondear(monto);
   if (!(valor > 0)) throw new ErrorHttp(400, "El monto del pago debe ser mayor que 0.", { monto: "Mayor que 0." });
-  if (!METODOS_PAGO.includes(metodo)) {
-    throw new ErrorHttp(400, "Método de pago no válido.", { metodo: `Usa uno de: ${METODOS_PAGO.join(", ")}.` });
-  }
   if (valor > maximo + 0.001) {
     throw new ErrorHttp(409, `El pago supera el saldo pendiente ($${maximo.toLocaleString("es-CO")}).`, {
       monto: "Mayor que el saldo."
@@ -169,7 +165,7 @@ async function registrarVenta(db, datos) {
 
   // Si no mandan el método de la venta pero sí un pago inicial, se toma ese.
   const metodoPago = validarMetodoVenta(datos.metodo_pago ?? datos.pago_inicial?.metodo);
-  await asegurarMetodoActivo(db, metodoPago, "metodo_pago");
+  await asegurarMetodoUsable(db, metodoPago, "metodo_pago");
 
   const items = await revisarProductos(db, normalizarItems(datos.items), { bloquear: true });
 
@@ -204,7 +200,7 @@ async function registrarVenta(db, datos) {
   // El pago inicial usa por defecto el método de la venta.
   const inicial = datos.pago_inicial && { ...datos.pago_inicial, metodo: datos.pago_inicial.metodo ?? metodoPago };
   if (inicial && Number(inicial.monto) > 0) {
-    await asegurarMetodoActivo(db, inicial.metodo);
+    await asegurarMetodoUsable(db, inicial.metodo);
     const monto = validarPago(inicial, { maximo: total });
     pago = await insertarPago(db, { ...inicial, monto, id_venta: venta.id_venta, id_usuario: datos.id_usuario });
     if (inicial.comprobante) {
@@ -229,8 +225,6 @@ async function saldoVenta(db, idVenta, { bloquear = true } = {}) {
 }
 
 export {
-  METODOS_PAGO,
-  METODOS_VENTA,
   METODOS_REPORTE,
   CANALES,
   validarMetodoVenta,

@@ -149,6 +149,56 @@ async function main() {
   });
   comprobar("pedido con método desactivado: 409", r.estado === 409, r.cuerpo);
 
+
+  console.log("\nAgregar un método nuevo");
+  console.log("-----------------------");
+  r = await pedir("POST", "/metodos-pago", { nombre: "PSE" });
+  comprobar("sin código: 400", r.estado === 400, r.cuerpo);
+
+  r = await pedir("POST", "/metodos-pago", { codigo: "PSE Colombia", nombre: "PSE" });
+  comprobar("código con espacios y mayúsculas: 400", r.estado === 400, r.cuerpo);
+
+  r = await pedir("POST", "/metodos-pago", { codigo: "p", nombre: "PSE" });
+  comprobar("código de una letra: 400", r.estado === 400, r.cuerpo);
+
+  r = await pedir("POST", "/metodos-pago", { codigo: "pse", nombre: "" });
+  comprobar("sin nombre: 400", r.estado === 400, r.cuerpo);
+
+  r = await pedir("POST", "/metodos-pago", { codigo: "efectivo", nombre: "Otro efectivo" });
+  comprobar("código repetido: 409", r.estado === 409, r.cuerpo);
+
+  r = await pedir("POST", "/metodos-pago", { codigo: "pse", nombre: "PSE" });
+  comprobar("crear PSE: 201", r.estado === 201, r.cuerpo);
+  const pse = r.cuerpo?.datos;
+  comprobar("nace activo", pse?.estado === true, pse);
+  comprobar("queda de último en la lista",
+    (await pedir("GET", "/metodos-pago?estado=all")).cuerpo?.datos?.slice(-1)[0]?.codigo === "pse");
+
+  console.log("\nQue el método nuevo SIRVA (esto es lo que prueba que el CHECK se fue)");
+  console.log("--------------------------------------------------------------------");
+  r = await pedir("POST", "/ventas", {
+    id_cliente: idCliente,
+    canal: "punto_fisico",
+    metodo_pago: "pse",
+    items: [{ id_producto: producto.id_producto, cantidad: 1 }]
+  });
+  comprobar("venta pagada con PSE: 201", r.estado === 201, r.cuerpo);
+  const ventaPse = r.cuerpo?.datos?.id_venta;
+
+  r = await pedir("POST", "/pagos", { id_venta: ventaPse, monto: 1000, metodo: "pse" });
+  comprobar("abono con PSE: 201", r.estado === 201, r.cuerpo);
+
+  r = await pedir("POST", "/pagos", { id_venta: ventaPse, monto: 1000, metodo: "inventado" });
+  comprobar("método que NO está en el catálogo: 400", r.estado === 400, r.cuerpo);
+
+  r = await pedir("PATCH", `/metodos-pago/${pse.id_metodo_pago}/estado`, { estado: false });
+  comprobar("desactivar PSE: 200", r.estado === 200, r.cuerpo);
+
+  r = await pedir("POST", "/pagos", { id_venta: ventaPse, monto: 1000, metodo: "pse" });
+  comprobar("PSE desactivado ya no se acepta: 409", r.estado === 409, r.cuerpo);
+  comprobar("el 409 y el 400 se distinguen (motivos distintos, arreglos distintos)",
+    /desactivado/i.test(r.cuerpo?.error ?? ""), r.cuerpo?.error);
+
   console.log("\nReactivar");
   console.log("---------");
   r = await pedir("PATCH", `/metodos-pago/${nequi.id_metodo_pago}/estado`, { estado: true });

@@ -4,12 +4,19 @@ import { ErrorHttp, asyncHandler } from "../middlewares/errores.js";
 /**
  * Controlador de Métodos de pago.
  *
- * La pantalla del panel solo lista y prende o apaga: no se crean ni se borran
- * métodos desde la interfaz. Y es a propósito — cada código tiene que estar
- * respaldado por los CHECK de la base y por las listas del servicio de ventas,
- * así que agregar uno nuevo es un cambio de código y de esquema, no algo que
- * se deba poder hacer con un botón.
+ * Se puede listar, agregar y prender o apagar. No se puede BORRAR, y eso sí
+ * es a propósito: un método borrado dejaría huérfanos los pagos que lo
+ * usaron, y el historial contable no se toca. Para dejar de ofrecer un
+ * método se desactiva, que es justo para lo que está el interruptor.
  */
+
+/**
+ * El código es lo que se guarda en cada pago y lo que compara la API, así que
+ * se limita a minúsculas, números y guión bajo: ni espacios, ni tildes, ni
+ * mayúsculas. Un código con eñe o con espacio funcionaría hoy y daría guerra
+ * el día que alguien lo escriba a mano o lo mande por una URL.
+ */
+const CODIGO_VALIDO = /^[a-z][a-z0-9_]{1,19}$/;
 
 const ESTADOS = ["active", "inactive", "all"];
 
@@ -47,4 +54,33 @@ const cambiarEstado = asyncHandler(async (req, res) => {
   });
 });
 
-export default { listar, cambiarEstado };
+/** POST /api/metodos-pago  { codigo, nombre } */
+const crear = asyncHandler(async (req, res) => {
+  const codigo = String(req.body?.codigo ?? "").trim().toLowerCase();
+  const nombre = String(req.body?.nombre ?? "").trim();
+  const errores = {};
+
+  if (!codigo) errores.codigo = "Escribe el código.";
+  else if (!CODIGO_VALIDO.test(codigo)) {
+    errores.codigo = "Entre 2 y 20 caracteres: minúsculas, números y guión bajo, empezando por letra.";
+  }
+  if (!nombre) errores.nombre = "Escribe el nombre que verá la gente.";
+  else if (nombre.length > 50) errores.nombre = "Máximo 50 caracteres.";
+
+  if (Object.keys(errores).length) throw new ErrorHttp(400, "Revisa los datos del método.", errores);
+
+  // Se consulta antes de insertar para poder explicar el motivo. Si se dejara
+  // fallar al UNIQUE, el mensaje sería un error de PostgreSQL que no le dice
+  // nada a quien está usando la pantalla.
+  const existente = await modelo.obtenerPorCodigo(null, codigo);
+  if (existente) {
+    throw new ErrorHttp(409, `El código "${codigo}" ya lo usa ${existente.nombre}.`, {
+      codigo: existente.estado ? "Ya existe y está activo." : "Ya existe, pero está desactivado: actívalo en la lista."
+    });
+  }
+
+  const metodo = await modelo.crear({ codigo, nombre });
+  res.status(201).json({ ok: true, mensaje: `${metodo.nombre} quedó disponible.`, datos: metodo });
+});
+
+export default { listar, crear, cambiarEstado };

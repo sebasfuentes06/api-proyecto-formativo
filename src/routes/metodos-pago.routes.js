@@ -15,6 +15,7 @@ import { exigirPermiso } from "../middlewares/auth.js";
 const router = Router();
 
 router.get("/", exigirPermiso("payments.view"), controlador.listar);
+router.post("/", exigirPermiso("payments.edit"), controlador.crear);
 router.patch("/:id/estado", exigirPermiso("payments.edit"), validarId, controlador.cambiarEstado);
 
 export default router;

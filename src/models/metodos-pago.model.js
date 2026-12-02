@@ -66,4 +66,35 @@ async function obtenerPorCodigo(db, codigo) {
   return rows[0];
 }
 
-export default { listar, obtenerPorId, cambiarEstado, obtenerPorCodigo };
+/**
+ * Igual que listar(), pero por la conexión que se le pase.
+ *
+ * La validación de pagos corre dentro de una transacción abierta: si leyera
+ * el catálogo por otra conexión podría ver un estado distinto al del resto
+ * de la operación.
+ */
+async function listarCon(db, { estado = "active" } = {}) {
+  const ejecutar = db ? (sql, params) => db.query(sql, params) : query;
+  const filtro = { active: true, inactive: false }[estado];
+  const { rows } = await ejecutar(
+    `SELECT id_metodo_pago, codigo, nombre, estado
+       FROM metodo_pago
+      ${filtro === undefined ? "" : "WHERE estado = $1"}
+      ORDER BY orden, nombre`,
+    filtro === undefined ? [] : [filtro]
+  );
+  return rows;
+}
+
+/** Agrega un método nuevo al final de la lista. */
+async function crear({ codigo, nombre }) {
+  const { rows } = await query(
+    `INSERT INTO metodo_pago (codigo, nombre, estado, orden)
+     VALUES ($1, $2, TRUE, (SELECT COALESCE(MAX(orden), 0) + 1 FROM metodo_pago))
+     RETURNING id_metodo_pago, codigo, nombre, estado`,
+    [codigo, nombre]
+  );
+  return rows[0];
+}
+
+export default { listar, listarCon, obtenerPorId, cambiarEstado, obtenerPorCodigo, crear };

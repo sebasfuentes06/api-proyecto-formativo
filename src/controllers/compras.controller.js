@@ -1,6 +1,6 @@
 import { query, transaccion } from "../db/pool.js";
 import { ErrorHttp, asyncHandler } from "../middlewares/errores.js";
-import { asegurarMetodoActivo } from "../services/metodos-pago.service.js";
+import { asegurarMetodoUsable } from "../services/metodos-pago.service.js";
 import { paginacion, respuestaListado } from "../utils/consulta.js";
 import { redondear } from "../services/ventas.service.js";
 
@@ -17,7 +17,6 @@ import { redondear } from "../services/ventas.service.js";
  *    (vista v_compras_saldo), no se escoge a mano.
  */
 
-const METODOS = ["efectivo", "transferencia", "nequi", "daviplata", "tarjeta"];
 
 const SELECT_LISTA = `
   SELECT c.id_compra, c.folio, c.fecha, c.id_proveedor, pr.nombre AS proveedor,
@@ -115,8 +114,8 @@ async function validarPagoCompra(db, body, maximo) {
   if (monto > maximo + 0.001) {
     throw new ErrorHttp(400, `El abono supera el saldo ($${maximo.toLocaleString("es-CO")}).`, { monto: "Mayor que el saldo." });
   }
-  if (!METODOS.includes(body?.metodo)) throw new ErrorHttp(400, "Método de pago no válido.", { metodo: `Usa uno de: ${METODOS.join(", ")}.` });
-  await asegurarMetodoActivo(db, body.metodo);
+  // El catálogo dice qué códigos valen; la lista fija ya no.
+  await asegurarMetodoUsable(db, body.metodo);
   return { monto, metodo: body.metodo, referencia: String(body.referencia ?? "").trim().slice(0, 100) || null };
 }
 
